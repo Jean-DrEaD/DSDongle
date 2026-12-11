@@ -17,3 +17,4 @@ build_*.txt
 flash_*.txt
 uart_*.txt
 devlog*.md
+__pycache__/
