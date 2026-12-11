@@ -1,0 +1,4 @@
+repo: https://github.com/sqlCRT/bouffalo_sdk.git
+commit: b3532953322194233f80436701e7fb6bb4ad8275
+data do commit: 2026-09-20
+gerado em: 20261211_082426

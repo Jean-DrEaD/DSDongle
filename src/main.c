@@ -1445,6 +1445,7 @@ int main(void)
         xTaskCreate(audio_mic_task, "mic", MIC_TASK_STACK_SIZE,
                     NULL, MIC_TASK_PRIORITY, NULL);
     }
+    { extern void mon_task(void *); xTaskCreate(mon_task, "mon", STACK_WORDS(1024*2), NULL, 1, NULL); } /* DIAG_MON */
     xTaskCreate(led_task,  "led",   LED_TASK_STACK_SIZE,
                 NULL, LED_TASK_PRIORITY, NULL);
     LOG_INF("[B] init done, starting scheduler\n");
@@ -1458,3 +1459,45 @@ void vApplicationIdleHook(void)
 {
     __asm volatile("wfi");
 }
+
+/* DIAG_MON begin */
+extern uint8_t g_irqvector[];
+__attribute__((weak)) void vApplicationStackOverflowHook(TaskHandle_t t, char *name) { (void)t; printf("\n!!! STACK OVERFLOW: %s\n", name); for (;;) {} }
+static uint32_t diag_irqv_sum(void) { uint32_t s = 0; for (int i = 0; i < 0x280; i++) s = (s * 31) + g_irqvector[i]; return s; }
+void mon_task(void *a) { (void)a; uint32_t mtvec0, ref = diag_irqv_sum(); __asm volatile("csrr %0, mtvec" : "=r"(mtvec0)); printf("[MON] mtvec=%08lx irqv=%08lx\n", (unsigned long)mtvec0, (unsigned long)ref); static const char *names[] = {"bt","usb","audio","mic","led","Tmr Svc","IDLE"}; for (;;) { uint32_t mtvec; __asm volatile("csrr %0, mtvec" : "=r"(mtvec)); uint32_t s = diag_irqv_sum(); if (mtvec != mtvec0) printf("[MON] !!! CORROMPIDO mtvec=%08lx irqv=%08lx\n", (unsigned long)mtvec, (unsigned long)s); printf("[MON] free:"); for (int i = 0; i < 7; i++) { TaskHandle_t h = xTaskGetHandle(names[i]); if (h) printf(" %s=%lu", names[i], (unsigned long)uxTaskGetStackHighWaterMark(h) * 4); } printf("\n"); vTaskDelay(pdMS_TO_TICKS(2000)); } }
+/* DIAG_MON end */
+
+/* DIAG_BLKISR begin */
+struct bflb_device_s; extern struct bflb_device_s *bflb_device_get_by_name(const char *name); extern void bflb_uart_putchar(struct bflb_device_s *dev, int ch);
+static void diag_puts(struct bflb_device_s *u, const char *s) { while (*s) bflb_uart_putchar(u, *s++); }
+static void diag_hex(struct bflb_device_s *u, unsigned long v) { for (int i = 28; i >= 0; i -= 4) bflb_uart_putchar(u, "0123456789abcdef"[(v >> i) & 15]); }
+static volatile int diag_task_hits;
+__attribute__((used, noinline)) void diag_block_check(void *q, void *ra)
+{
+    unsigned long ist, mc, ms, sp;
+    __asm volatile("csrr %0, 0x346" : "=r"(ist));
+    long nest = (long)TrapNetCounter;
+    if (nest == 0 && (ist >> 24) == 0) return;
+    if (nest == 0) { if (diag_task_hits >= 3) return; diag_task_hits++; }
+    __asm volatile("csrr %0, mcause" : "=r"(mc));
+    __asm volatile("csrr %0, mstatus" : "=r"(ms));
+    __asm volatile("mv %0, sp" : "=r"(sp));
+    struct bflb_device_s *u = bflb_device_get_by_name("uart0");
+    diag_puts(u, nest ? "\r\n[BLKISR] bloqueio DENTRO de interrupcao ra=" : "\r\n[BLKTASK] tarefa em nivel de IRQ ra=");
+    diag_hex(u, (unsigned long)ra);
+    diag_puts(u, " q="); diag_hex(u, (unsigned long)q);
+    diag_puts(u, " nest="); diag_hex(u, (unsigned long)nest);
+    diag_puts(u, " mintstatus="); diag_hex(u, ist);
+    diag_puts(u, " mcause="); diag_hex(u, mc);
+    diag_puts(u, " mstatus="); diag_hex(u, ms);
+    diag_puts(u, " task="); diag_puts(u, pcTaskGetName(NULL));
+    diag_puts(u, "\r\n[BLKSTK]");
+    for (int i = 0; i < 160; i++) {
+        unsigned long w = ((unsigned long *)sp)[i];
+        unsigned long hi = w >> 24;
+        if ((w >> 20) == 0xa00UL || hi == 0x62UL || hi == 0x22UL) { diag_puts(u, " "); diag_hex(u, w); }
+    }
+    diag_puts(u, "\r\n");
+    if (nest) { for (;;) {} }
+}
+/* DIAG_BLKISR end */

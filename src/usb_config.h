@@ -3,7 +3,8 @@
 
 #include <stdio.h>
 
-#define CONFIG_USB_PRINTF(...) printf(__VA_ARGS__)
+#include "FreeRTOS.h"
+#define CONFIG_USB_PRINTF(...) do { if (!xPortIsInsideInterrupt()) printf(__VA_ARGS__); } while (0) /* SAFE_PRINTF_TEST */
 
 #ifndef CONFIG_USB_DBG_LEVEL
 #define CONFIG_USB_DBG_LEVEL USB_DBG_INFO

@@ -8,6 +8,8 @@ Portado de [awalol/DS5Dongle](https://github.com/awalol/DS5Dongle) (Raspberry Pi
 
 > **Projeto não oficial** — sem vínculo com a Sony Interactive Entertainment nem endosso dela. "DualSense", "DualSense Edge" e "PlayStation" são marcas registradas da Sony Interactive Entertainment. Os valores USB VID/PID (054C:0CE6 / 0DF2) são emulados para que o host enxergue um controle com fio padrão; use por sua conta e risco.
 
+> **Correção de estabilidade (este fork, 2026-12):** os congelamentos e travamentos que aconteciam quando um jogo abria o dispositivo de áudio USB (alto-falante / hápticos) vinham de um bug de nível de interrupção no port do FreeRTOS do Bouffalo SDK para o núcleo E907 do BL616. A correção é um patch pequeno no SDK, em [`sdk-patches/`](sdk-patches/) — **aplique antes de compilar**. Detalhes: [docs/STABILITY_FIX_PT.md](docs/STABILITY_FIX_PT.md). O firmware pronto dos releases do projeto original **não** tem essa correção.
+
 ## Guia rápido para Windows (firmware pronto, sem programar)
 
 Passo a passo para a placa **LCTech BL616**. Não precisa soldar nem saber programar; leva cerca de 10 minutos. (Versão em inglês: [README.md](README.md) · PDF: [docs/guia-pt.pdf](docs/guia-pt.pdf).)
@@ -167,6 +169,17 @@ git clone https://github.com/sqlCRT/bouffalo_sdk.git bouffalo_sdk
 ```
 
 O script de build espera o SDK em `../bouffalo_sdk` (pasta irmã deste repositório) e compila contra a branch `master` do fork. O fork é baseado no upstream v2.3.28 com modificações específicas do DS5Dongle BL618; veja o README dele.
+
+#### 1b. Aplicar o patch de estabilidade (obrigatório para áudio USB / hápticos confiáveis)
+
+Este fork traz um patch para o port RISC-V do FreeRTOS do SDK (veja [docs/STABILITY_FIX_PT.md](docs/STABILITY_FIX_PT.md)). Sem ele o dongle pode congelar ou travar alguns minutos depois que o jogo começa a usar o áudio/hápticos do controle. Na raiz deste repositório:
+
+```powershell
+git -C ..\bouffalo_sdk apply --check "$PWD\sdk-patches\bl616-e907-interrupt-fix.patch"
+git -C ..\bouffalo_sdk apply "$PWD\sdk-patches\bl616-e907-interrupt-fix.patch"
+```
+
+O commit do SDK usado como base do patch está em [`sdk-patches/SDK_BASE.txt`](sdk-patches/SDK_BASE.txt). Aplique de novo sempre que atualizar ou clonar o SDK outra vez.
 
 ### 2. Dependências
 
@@ -337,6 +350,8 @@ A LCTech BL616 tem um único LED azul (GPIO27); os estados se distinguem pelo ri
 | Item | Descrição |
 |------|-----------|
 | Um controle ativo por vez | Só um controle conectado por vez; até 8 pareamentos são lembrados (um clique troca) |
+| Cobertura de teste do patch de estabilidade | Horas de jogo com hápticos sem congelar; **alto-falante** e **microfone** do controle ainda não testados com o patch |
+| Falha rara no memcpy | Uma exceção de leitura desalinhada dentro do `memcpy` (ponteiro de origem lixo) apareceu uma vez durante a investigação e não se repetiu. Se acontecer, o firmware imprime uma linha `[EXC]` com o chamador — reporte |
 
 ### Compatibilidade de recursos do controle
 

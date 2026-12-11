@@ -91,3 +91,20 @@ void vAssertCalled(void);
     }
 
 #endif /* FREERTOS_CONFIG_H */
+
+#ifndef INCLUDE_uxTaskGetStackHighWaterMark
+#define INCLUDE_uxTaskGetStackHighWaterMark 1
+#endif
+
+/* MPIL_CLEAR begin */
+#ifndef __ASSEMBLER__
+#define traceTASK_SWITCHED_IN() __asm volatile("csrc mcause, %0" :: "r"(0x00FF0000UL))
+#endif
+/* MPIL_CLEAR end */
+/* DIAG_BLKISR begin */
+#ifndef __ASSEMBLER__
+void diag_block_check(void *q, void *ra);
+#define traceBLOCKING_ON_QUEUE_RECEIVE(pxQueue) diag_block_check((void *)(pxQueue), __builtin_return_address(0))
+#define traceBLOCKING_ON_QUEUE_SEND(pxQueue) diag_block_check((void *)(pxQueue), __builtin_return_address(0))
+#endif
+/* DIAG_BLKISR end */

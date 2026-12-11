@@ -4,6 +4,19 @@ All notable changes to DS5Dongle BL618 firmware are documented here.
 
 ---
 
+## v3.18-sf1 — 2026-12-10 (fork Jean-DrEaD)
+
+### Fixed
+- Dongle freeze (controller input stuck, game keeps running) and crash (`mcause=0x380f000b` / `irq :7 unregistered`) a few minutes after a game opened USB audio. Root cause: BL616 E907 CLIC interrupt level (MPIL) leaking into tasks in the SDK FreeRTOS port. Fixed by the SDK patch in `sdk-patches/` — see `docs/STABILITY_FIX.md`.
+
+### Added
+- Runtime diagnostics: `[MON]` task stack monitor, `[BLKISR]`/`[BLKTASK]` (blocking call at interrupt level), `[EXC]` (exception caller), printf suppressed inside ISRs.
+
+### Known
+- Controller speaker audio and microphone not yet tested with the fix.
+
+---
+
 ## v3.15 — 2026-08-06
 
 ### Added

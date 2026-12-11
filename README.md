@@ -8,6 +8,8 @@ Ported from [awalol/DS5Dongle](https://github.com/awalol/DS5Dongle) (Raspberry P
 
 > **Unofficial project** — not affiliated with or endorsed by Sony Interactive Entertainment. "DualSense", "DualSense Edge" and "PlayStation" are trademarks of Sony Interactive Entertainment. The USB VID/PID values (054C:0CE6 / 0DF2) are emulated so the host sees a standard wired controller; use at your own risk.
 
+> **Stability fix (this fork, 2026-12):** freezes and crashes that happened when a game opened the USB audio device (speaker / haptics) were traced to an interrupt-level bug in the Bouffalo SDK FreeRTOS port for the BL616 E907 core. The fix is a small SDK patch in [`sdk-patches/`](sdk-patches/) — **apply it before building**. Details: [docs/STABILITY_FIX.md](docs/STABILITY_FIX.md). Prebuilt firmware from upstream releases does **not** include this fix.
+
 ## Quick Start for Windows (prebuilt firmware, no programming)
 
 A step-by-step guide for the **LCTech BL616** board. No soldering and no programming knowledge needed, about 10 minutes. (Portuguese version: [README_PT.md](README_PT.md) · PDF: [docs/guia-pt.pdf](docs/guia-pt.pdf).)
@@ -167,6 +169,17 @@ git clone https://github.com/sqlCRT/bouffalo_sdk.git bouffalo_sdk
 ```
 
 The build script expects the SDK in `../bouffalo_sdk` (a sibling directory of this repository) and builds against the fork's `master` branch. The fork is based on upstream v2.3.28 with targeted DS5Dongle BL618 modifications; see its README for details.
+
+#### 1b. Apply the stability patch (required for reliable USB audio / haptics)
+
+This fork ships a patch for the SDK's FreeRTOS RISC-V port (see [docs/STABILITY_FIX.md](docs/STABILITY_FIX.md)). Without it the dongle can freeze or crash a few minutes after a game starts using the controller's audio/haptics. From this repository's root:
+
+```bash
+git -C ../bouffalo_sdk apply --check "$PWD/sdk-patches/bl616-e907-interrupt-fix.patch"
+git -C ../bouffalo_sdk apply "$PWD/sdk-patches/bl616-e907-interrupt-fix.patch"
+```
+
+The SDK commit the patch was generated against is recorded in [`sdk-patches/SDK_BASE.txt`](sdk-patches/SDK_BASE.txt). Re-apply it after updating or re-cloning the SDK.
 
 ### 2. Dependencies
 
@@ -337,6 +350,8 @@ LCTech BL616 has a single blue LED (GPIO27); states are distinguished by blink c
 | Item | Description |
 |------|-------------|
 | Single active controller | One controller connected at a time; up to 8 pairings remembered (single click switches) |
+| Stability patch test coverage | Hours of gameplay with haptics without freezes; controller **speaker audio** and **microphone** not yet tested with the patch |
+| Rare memcpy fault | One misaligned-load exception inside `memcpy` (garbage source pointer) was seen once during the investigation; not reproduced since. The firmware prints an `[EXC]` line with the caller if it happens — please report it |
 
 ### Controller Feature Compatibility
 

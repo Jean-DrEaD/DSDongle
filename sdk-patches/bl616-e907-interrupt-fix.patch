@@ -1,0 +1,73 @@
+diff --git a/components/os/freertos/portable/GCC/RISC-V/common/portASM.S b/components/os/freertos/portable/GCC/RISC-V/common/portASM.S
+index b6328ec08..7076dd548 100644
+--- a/components/os/freertos/portable/GCC/RISC-V/common/portASM.S
++++ b/components/os/freertos/portable/GCC/RISC-V/common/portASM.S
+@@ -371,7 +371,7 @@ freertos_risc_v_trap_handler:
+     csrr a1, mepc
+ 
+     /* There is other content in the mcause register of E907 */
+-    li t0, 0x807FFFFF
++    li t0, 0x800003FF /* MASK_OFFICIAL sdk 2.3.38+ */ /* MCAUSE_MASK_FIX: limpa MPIL (bits 16-23) */
+     and a0, a0, t0
+ 
+     bge a0, x0, synchronous_exception
+diff --git a/components/os/freertos/portable/GCC/RISC-V/common/portContext.h b/components/os/freertos/portable/GCC/RISC-V/common/portContext.h
+index 450c1fd89..a401a660f 100644
+--- a/components/os/freertos/portable/GCC/RISC-V/common/portContext.h
++++ b/components/os/freertos/portable/GCC/RISC-V/common/portContext.h
+@@ -323,6 +323,11 @@ addi sp, sp, ( portFPU_CONTEXT_SIZE )
+     lw   t1, 0 ( t0 )
+     addi   t1, t1, -1
+     store_x t1, 0( t0 )
++    /* MPIL_EXIT: voltando para tarefa -> zera MPIL antes do mret */
++    bnez t1, 9f
++    li t2, 0x00FF0000
++    csrc mcause, t2
++9:
+ #ifdef CONFIG_HIGH_ISR_STACK
+     bnez    t1, 1f
+     load_x  t0, pxCurrentTCB
+diff --git a/components/os/freertos/portable/GCC/RISC-V/common/portmacro.h b/components/os/freertos/portable/GCC/RISC-V/common/portmacro.h
+index f89c47ad8..83c62ebcd 100644
+--- a/components/os/freertos/portable/GCC/RISC-V/common/portmacro.h
++++ b/components/os/freertos/portable/GCC/RISC-V/common/portmacro.h
+@@ -91,7 +91,7 @@ typedef portUBASE_TYPE TickType_t;
+ 
+ /* Scheduler utilities. */
+ extern void vTaskSwitchContext( void );
+-#define portYIELD() __asm volatile( "ecall" );
++#define portYIELD() do { if( TrapNetCounter == 0 ) { __asm volatile( "ecall" ); } else { vTaskSwitchContext(); } } while( 0 ) /* NEST_FIX */
+ #define portEND_SWITCHING_ISR( xSwitchRequired ) do { if( xSwitchRequired ) vTaskSwitchContext(); } while( 0 )
+ #define portYIELD_FROM_ISR( x ) portEND_SWITCHING_ISR( x )
+ /*-----------------------------------------------------------*/
+@@ -103,7 +103,7 @@ extern void vTaskSwitchContext( void );
+ #define portCLEAR_INTERRUPT_MASK_FROM_ISR( uxSavedStatusValue ) ( void ) uxSavedStatusValue
+ 
+ #define portDISABLE_INTERRUPTS()    __asm volatile( "csrc mstatus, 8" )
+-#define portENABLE_INTERRUPTS()     __asm volatile( "csrs mstatus, 8" )
++#define portENABLE_INTERRUPTS() do { if( TrapNetCounter == 0 ) { __asm volatile( "csrs mstatus, 8" ); } } while( 0 ) /* NEST_FIX */
+ 
+ /* disable restore xCriticalNesting in stack
+ extern size_t xCriticalNesting;
+diff --git a/drivers/soc/bl616/std/startup/interrupt.c b/drivers/soc/bl616/std/startup/interrupt.c
+index 8dfba5427..b906d83dc 100644
+--- a/drivers/soc/bl616/std/startup/interrupt.c
++++ b/drivers/soc/bl616/std/startup/interrupt.c
+@@ -1,3 +1,8 @@
++/* EXC_RA_DIAG begin */
++extern void * volatile pxCurrentTCB;
++extern char *pcTaskGetName(void *);
++extern int printf(const char *, ...);
++/* EXC_RA_DIAG end */
+ /**
+  * @file interrupt.c
+  * @brief
+@@ -119,6 +124,8 @@ const pFunc __Vectors[] __attribute__((section(".vector"), aligned(64))) = {
+ 
+ void exception_entry(uintptr_t *regs)
+ {
++    { /* EXC_RA_DIAG */ unsigned long *fr = pxCurrentTCB ? *(unsigned long **)pxCurrentTCB : 0; if (fr) printf("[EXC] task=%s ra=%08lx a0=%08lx a1=%08lx a2=%08lx sp=%08lx\r\n", pcTaskGetName(0), fr[2], fr[8], fr[9], fr[10], (unsigned long)fr); }
++
+     unsigned long cause;
+     unsigned long epc;
+     unsigned long tval;
